@@ -165,7 +165,7 @@ class PudlDiffDataset:
         try:
             schema = self.get_resource(table_name)["schema"]
             return list(schema.get("primaryKey", []))
-        except ValueError, OSError, json.JSONDecodeError:
+        except ValueError, OSError:
             logger.warning(
                 f"Couldn't read {table_name!r}'s primary key from the datapackage "
                 f"at {self.root}; falling back to other metadata for it."
