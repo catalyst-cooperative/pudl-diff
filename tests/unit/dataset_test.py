@@ -8,10 +8,9 @@ from pathlib import Path
 
 import polars as pl
 import pytest
-from pytest_mock import MockerFixture
 
-import pudl_diff
 from pudl_diff.dataset import PudlDiffDataset
+from pudl_diff.table import run_table_diff
 
 
 @pytest.fixture
@@ -292,35 +291,32 @@ def test_display_root_only_changes_what_is_recorded(
     assert dataset.scan_table("t").collect().height == 1
 
 
-def test_geoarrow_wkb_columns_load_as_binary_without_a_warning(tmp_path: Path):
-    """Regression test: Polars warned that it didn't know the extension type."""
-    geometry = pl.Series(
-        "geom", [b"\x01", b"\x02"], dtype=pl.Extension("geoarrow.wkb", pl.Binary)
+def _write_geometry(root: Path, crs: str) -> PudlDiffDataset:
+    """Write a table of GeoArrow WKB geometries in the given coordinate system."""
+    dtype = pl.Extension("geoarrow.wkb", pl.Binary, json.dumps({"crs": crs}))
+    root.mkdir()
+    pl.DataFrame({"geom": pl.Series([b"\x01", b"\x02"], dtype=dtype)}).write_parquet(
+        root / "t.parquet"
     )
-    frame = pl.DataFrame({"x": [1, 2], "geom": geometry})
-    frame.write_parquet(tmp_path / "t.parquet")
+    return PudlDiffDataset(root)
 
-    # Polars raises its warning from Rust, where an error filter would be swallowed, so
-    # record the warnings rather than relying on the tests turning them into errors.
+
+def test_a_change_of_coordinate_system_alone_is_reported(tmp_path: Path):
+    """The same geometry bytes mean different places in another coordinate system.
+
+    Regression test: loading geometries as plain binary discarded the coordinate system.
+    """
+    left = _write_geometry(tmp_path / "left", "EPSG:4269")
+    right = _write_geometry(tmp_path / "right", "EPSG:4326")
+
+    # Polars raises its warnings from Rust, where an error filter would be swallowed, so
+    # record them rather than relying on the tests turning them into errors.
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        schema = PudlDiffDataset(tmp_path).scan_table("t").collect_schema()
+        run = run_table_diff(left, right, "t")
 
     assert not [str(w.message) for w in caught]
-    assert schema["geom"] == pl.Binary
-
-
-def test_registering_geoarrow_wkb_again_is_not_an_error():
-    """PUDL registers the type too, so a duplicate registration must be tolerated."""
-    pudl_diff._register_geoarrow_wkb()
-
-
-def test_other_failures_to_register_geoarrow_wkb_are_errors(mocker: MockerFixture):
-    """Only a duplicate registration is tolerated: any other failure is raised."""
-    mocker.patch(
-        "pudl_diff.pl.register_extension_type",
-        side_effect=pl.exceptions.ComputeError("something else went wrong"),
-    )
-
-    with pytest.raises(pl.exceptions.ComputeError, match="something else"):
-        pudl_diff._register_geoarrow_wkb()
+    assert run.success, run.error
+    assert run.result is not None
+    assert not run.result.is_identical
+    assert list(run.result.schema_diff.dtype_changes) == ["geom"]

@@ -1,0 +1,5 @@
+# Docs may use mkdocstrings autorefs, which look like undefined reference links.
+# The strict docs build checks that they resolve.
+---
+extends: ../.markdownlint.yaml
+MD052: false

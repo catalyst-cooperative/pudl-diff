@@ -10,6 +10,14 @@ else. See AGENTS.md's Documentation section for more. -->
 
 ## v0.1.2 (unreleased)
 
+### 2026-12-02
+
+#### Geometries
+
+- Importing `pudl_diff` no longer registers the GeoArrow WKB extension type with Polars, so geometry columns keep their extension type.
+    Loading them as plain binary discarded their coordinate reference system, so a change to it alone was reported as identical, though the same coordinates then mean different places. It is now reported as a change of data type.
+    The registration also silenced a warning that Polars 2 no longer raises, and changed how every other user of Polars in the same process loaded geometries.
+
 ## v0.1.1 (2026-10-07)
 
 ### 2026-10-07
