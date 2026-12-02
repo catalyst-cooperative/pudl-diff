@@ -301,7 +301,7 @@ test = { cmd = "coverage xml --quiet && coverage report --sort=cover", depends-o
 ], description = "Run all tests and report combined coverage, failing if it's below the configured threshold." }
 
 lint-ruff = { cmd = "ruff check . && ruff format --check .", description = "Check code style, correctness and formatting with ruff, without modifying files." }
-lint-pyrefly = { cmd = "pyrefly check", description = "Type check the code with pyrefly." }
+lint-pyrefly = { cmd = "pyrefly check --min-severity warn", description = "Type check the code with pyrefly, failing on warnings as well as errors." }
 # Type coverage is only measured against src/, not tests/: pyrefly can't derive stable
 # per-module names for the test suite, so it reports those files under a single
 # "__unknown__" bucket that would distort the overall percentage.
