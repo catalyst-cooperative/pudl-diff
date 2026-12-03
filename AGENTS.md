@@ -221,8 +221,10 @@ needs to review changes to sensitive areas of the code.
 
 - `data/` and `reports/` in a local checkout hold large datasets and reports used for
     manual testing. They are git-ignored; never commit anything from them.
-- Comparisons of remote datasets read from PUDL's public S3 bucket anonymously. Don't
-    add code that writes to, or needs credentials for, any remote storage.
+- Comparisons of remote datasets read from PUDL's public S3 bucket anonymously by
+    default. Don't add code that writes to any remote storage, or that needs
+    credentials for the defaults. Credentials are only for reading a location the user
+    chose that requires them, such as a requester-pays bucket.
 
 ## Gotchas
 

@@ -1,8 +1,10 @@
 """CLI for comparing tables between two PUDL Parquet datasets."""
 
+import contextlib
 import logging
 import sys
-from collections.abc import Callable
+import zipfile
+from collections.abc import Callable, Generator
 from pathlib import Path
 
 import click
@@ -12,6 +14,7 @@ from pudl_diff import __version__, table_report
 from pudl_diff.dataset import PudlDiffDataset
 from pudl_diff.dataset_report import REPORT_FILENAME, PudlDiffReport
 from pudl_diff.defaults import default_right_root, nightly_root
+from pudl_diff.download import download, is_archive
 from pudl_diff.logs import LOGGER_NAME
 from pudl_diff.runner import run_dataset_diff
 from pudl_diff.table import MAX_COMPARE_ROWS
@@ -37,6 +40,13 @@ Examples:
   # A core_ table vs. the out_ table built from it, within the local build
   pudl_diff core_eia860__scd_utilities --right-table out_eia__yearly_utilities \\
       --left $PUDL_OUTPUT/parquet
+\b
+  # Download the remote baseline first, which is faster for large tables
+  pudl_diff --download --left s3://pudl.catalyst.coop/stable
+\b
+  # Keep a copy of a nightly build's archive in ./nightly, and compare it
+  pudl_diff --left s3://pudl.catalyst.coop/nightly/pudl_parquet.zip \\
+      --left-dir nightly
 \b
   # Show a report you already have, without comparing anything again
   pudl_diff --from-report path/to/pudl_diff_report.json
@@ -79,6 +89,10 @@ _COMPARISON_OPTIONS = (
     "max_output_rows",
     "rtol",
     "atol",
+    "download_remote",
+    "left_dir",
+    "right_dir",
+    "billing_project",
 )
 
 
@@ -89,7 +103,12 @@ def _reject_comparison_options(ctx: click.Context) -> None:
         for param in ctx.command.params
         if param.name in _COMPARISON_OPTIONS
         and ctx.get_parameter_source(param.name)
-        not in (None, click.core.ParameterSource.DEFAULT)
+        not in (
+            None,
+            click.core.ParameterSource.DEFAULT,
+            # An environment variable may well be set for other tools' sake.
+            click.core.ParameterSource.ENVIRONMENT,
+        )
     ]
     if given:
         raise click.UsageError(
@@ -136,6 +155,50 @@ def _show_saved_report(location: str, *, verbose: bool) -> int:
     return report.exit_code
 
 
+def _dataset(
+    root: str, billing_project: str | None, *, downloaded: bool
+) -> PudlDiffDataset:
+    """The dataset at `root`, set up to bill `billing_project` if it's downloaded.
+
+    Polars, which reads datasets that aren't downloaded, can't bill requests to a
+    project, so the setting is only applied to those that are.
+    """
+    dataset = PudlDiffDataset(root)
+    if (
+        billing_project
+        and dataset.root.protocol in ("gs", "gcs")
+        and (downloaded or is_archive(dataset))
+    ):
+        return PudlDiffDataset(UPath(root, requester_pays=billing_project))
+    return dataset
+
+
+class _DownloadError(click.ClickException):
+    """A dataset couldn't be downloaded, so nothing was compared."""
+
+    exit_code = 2
+
+
+@contextlib.contextmanager
+def _maybe_download(
+    dataset: PudlDiffDataset,
+    directory: Path | None,
+    table_names: tuple[str, ...],
+    *,
+    requested: bool,
+) -> Generator[PudlDiffDataset]:
+    """The dataset to compare: a local copy, if one was asked for or is needed."""
+    if not (requested or directory is not None or is_archive(dataset)):
+        yield dataset
+        return
+    with contextlib.ExitStack() as cleanup:
+        try:
+            local = cleanup.enter_context(download(dataset, directory, table_names))
+        except (OSError, ValueError, zipfile.BadZipFile) as e:
+            raise _DownloadError(f"Couldn't download {dataset.root}: {e}") from e
+        yield local
+
+
 def _set_log_level(level: str) -> Callable[[], None]:
     """Only let the tool's loggers emit messages of at least `level`.
 
@@ -174,7 +237,8 @@ def _set_log_level(level: str) -> Callable[[], None]:
     "--left",
     type=str,
     default=None,
-    help="Root path of the 'left' dataset (local path or URL, e.g. s3://...). "
+    help="Root path of the 'left' dataset (local path or URL, e.g. s3://...), or "
+    "a zip archive of one, such as pudl_parquet.zip. "
     "Defaults to PUDL's nightly build outputs on S3, the reference point most "
     "diffs are measured against.",
 )
@@ -183,9 +247,40 @@ def _set_log_level(level: str) -> Callable[[], None]:
     "--right",
     type=str,
     default=None,
-    help="Root path of the 'right' dataset (local path or URL). Defaults to "
+    help="Root path of the 'right' dataset (local path, URL or zip archive). "
+    "Defaults to "
     "$PUDL_OUTPUT/parquet, so the diff reads as what's changed locally since "
     "the last nightly build.",
+)
+@click.option(
+    "-d",
+    "--download",
+    "download_remote",
+    is_flag=True,
+    help="Copy whichever of the left and right datasets are remote into temporary "
+    "directories before comparing them, and remove the copies afterwards. Faster for large tables, which would "
+    "otherwise be read more than once. Zip archives are always extracted.",
+)
+@click.option(
+    "--left-dir",
+    type=click.Path(file_okay=False, path_type=Path),
+    default=None,
+    help="Copy the left dataset into this directory, and keep it there. It is "
+    "created if necessary, and files already in it are overwritten.",
+)
+@click.option(
+    "--right-dir",
+    type=click.Path(file_okay=False, path_type=Path),
+    default=None,
+    help="Like --left-dir, for the right dataset.",
+)
+@click.option(
+    "--billing-project",
+    envvar="GCP_BILLING_PROJECT",
+    show_envvar=True,
+    default=None,
+    help="Google Cloud project to bill for copying from requester-pays buckets, "
+    "such as gs://pudl.catalyst.coop. Needs Google Cloud credentials.",
 )
 @click.option(
     "--right-table",
@@ -276,6 +371,10 @@ def main(
     table_names: tuple[str, ...],
     left: str | None,
     right: str | None,
+    download_remote: bool,
+    left_dir: Path | None,
+    right_dir: Path | None,
+    billing_project: str | None,
     right_table: str | None,
     output_path: Path | None,
     max_compare_rows: int,
@@ -312,6 +411,12 @@ def main(
         ctx.exit(_show_saved_report(from_report, verbose=verbose))
     if right_table is not None and len(table_names) != 1:
         raise click.UsageError("--right-table requires exactly one TABLE_NAME.")
+    if (
+        left_dir is not None
+        and right_dir is not None
+        and left_dir.resolve() == right_dir.resolve()
+    ):
+        raise click.UsageError("--left-dir and --right-dir must be different.")
 
     ctx.call_on_close(_set_log_level(loglevel))
     # click.echo consults the context's color setting, so this covers all output.
@@ -324,8 +429,12 @@ def main(
     output_path = output_path or Path.cwd()
     report_path = output_path / REPORT_FILENAME
 
-    left_dataset = PudlDiffDataset(left_root)
-    right_dataset = PudlDiffDataset(right_root)
+    left_dataset = _dataset(
+        left_root, billing_project, downloaded=download_remote or left_dir is not None
+    )
+    right_dataset = _dataset(
+        right_root, billing_project, downloaded=download_remote or right_dir is not None
+    )
     options = table_report.DiffOptions(
         rtol=rtol,
         atol=atol,
@@ -345,16 +454,26 @@ def main(
         show_progress=not single,
         verbose=verbose,
     )
-    report = run_dataset_diff(
-        left_dataset,
-        right_dataset,
-        output_path,
-        table_names=table_names,
-        right_table=right_table,
-        options=options,
-        on_tables_resolved=progress.tables_resolved,
-        on_table_compared=progress.table_compared,
-    )
+    # With --right-table, the right dataset is read under a different name.
+    right_names = (right_table,) if right_table is not None else table_names
+    with (
+        _maybe_download(
+            left_dataset, left_dir, table_names, requested=download_remote
+        ) as left_copy,
+        _maybe_download(
+            right_dataset, right_dir, right_names, requested=download_remote
+        ) as right_copy,
+    ):
+        report = run_dataset_diff(
+            left_copy,
+            right_copy,
+            output_path,
+            table_names=table_names,
+            right_table=right_table,
+            options=options,
+            on_tables_resolved=progress.tables_resolved,
+            on_table_compared=progress.table_compared,
+        )
     write_report(report)
     _echo_outcome(report, progress, report_path, single=single, saved=True)
     ctx.exit(report.exit_code)

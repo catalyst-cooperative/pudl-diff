@@ -75,6 +75,50 @@ It exits with the code that comparison did, and can't be combined with the optio
 pudl_diff --from-report path/to/pudl_diff_report.json
 ```
 
+## Downloads and archives
+
+By default, remote datasets are read where they are.
+That's quickest for a few small tables, but large tables are read more than once, so for a comparison of many or large tables it's usually faster to copy the datasets first:
+
+```console
+pudl_diff --download --left s3://pudl.catalyst.coop/stable
+```
+
+`--download` (or `-d`) applies to both the left and right datasets: each one that is remote is copied into its own temporary directory, which is removed afterwards.
+A local dataset is compared where it is.
+To keep a copy, give a directory with `--left-dir` or `--right-dir`, which copies that side whether or not it's remote, with or without `--download`.
+It is created if necessary, and files already in it are overwritten; nothing is reused.
+If it holds Parquet files that the dataset doesn't, they would be compared as if they belonged to it, so this is an error.
+Only the tables you name are copied, or every table if you name none.
+
+A dataset can also be a zip archive, local or remote, which is always extracted:
+
+```console
+pudl_diff --left s3://pudl.catalyst.coop/nightly/pudl_parquet.zip --left-dir nightly
+```
+
+Temporary copies go in the system's temporary directory, which `TMPDIR` can change.
+Make sure it has room: PUDL's Parquet outputs are over 10 GB, and a remote archive briefly needs twice its size.
+
+`gs://pudl.catalyst.coop` is a requester-pays bucket.
+Copying from it needs Google Cloud credentials and a project to bill, given with `--billing-project` or `GCP_BILLING_PROJECT`:
+
+```console
+pudl_diff --download --billing-project my-project --left gs://pudl.catalyst.coop/nightly
+```
+
+Requester-pays buckets can only be copied from, not read in place.
+
+From Python, use [`download()`][pudl_diff.download.download], and give any storage options on the dataset's `UPath`:
+
+```python
+dataset = PudlDiffDataset(
+    UPath("gs://pudl.catalyst.coop/nightly", requester_pays="my-project")
+)
+with download(dataset) as left:
+    report = run_dataset_diff(left, right, output_path)
+```
+
 ## Interpreting the results
 
 `pudl_diff` prints a one-line summary for each table, and writes a single JSON report covering every table to `<output-path>/pudl_diff_report.json` (`--output-path` defaults to the current working directory).

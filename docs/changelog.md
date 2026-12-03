@@ -8,6 +8,16 @@ When a version is released, rename the topmost section to that version and its d
 start a new "(unreleased)" section above it. Don't write the changes of a release anywhere
 else. See AGENTS.md's Documentation section for more. -->
 
+## v0.1.3 (unreleased)
+
+### 2026-12-03
+
+#### Downloads
+
+- Datasets can be downloaded to local disk before they're compared, with `--download`, `--left-dir` and `--right-dir`, or with [`download()`][pudl_diff.download.download].
+    A comparison reads large tables more than once, which made comparisons of remote datasets slow, and downloading datasets to compare them had to be done by hand.
+    A dataset can also be a zip archive, such as `pudl_parquet.zip`, and `--billing-project` allows copying from requester-pays buckets. #15
+
 ## v0.1.2 (2026-12-02)
 
 ### 2026-12-02
