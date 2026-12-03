@@ -3,7 +3,6 @@
 import contextlib
 import logging
 import sys
-import zipfile
 from collections.abc import Callable, Generator
 from pathlib import Path
 
@@ -188,15 +187,17 @@ def _maybe_download(
     requested: bool,
 ) -> Generator[PudlDiffDataset]:
     """The dataset to compare: a local copy, if one was asked for or is needed."""
-    if not (requested or directory is not None or is_archive(dataset)):
-        yield dataset
-        return
     with contextlib.ExitStack() as cleanup:
+        # Storage libraries raise many unrelated types of exception, and any of
+        # them left uncaught would exit 1, which means that tables differ.
         try:
-            local = cleanup.enter_context(download(dataset, directory, table_names))
-        except (OSError, ValueError, zipfile.BadZipFile) as e:
+            if requested or directory is not None or is_archive(dataset):
+                dataset = cleanup.enter_context(
+                    download(dataset, directory, table_names)
+                )
+        except Exception as e:
             raise _DownloadError(f"Couldn't download {dataset.root}: {e}") from e
-        yield local
+        yield dataset
 
 
 def _set_log_level(level: str) -> Callable[[], None]:

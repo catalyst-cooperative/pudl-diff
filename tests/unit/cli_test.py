@@ -1382,6 +1382,18 @@ def test_unusable_copies_exit_two(tmp_path: Path, args, exit_code):
     assert not (tmp_path / "pudl_diff_report.json").exists()
 
 
+def test_any_download_error_exits_two(mocker, tmp_path: Path):
+    """Errors from storage libraries, which needn't be `OSError`s, exit 2 too."""
+    mocker.patch("pudl_diff.cli.download", side_effect=RuntimeError("no access"))
+
+    result = CliRunner().invoke(
+        main, ["-d", "--left", str(tmp_path), "--right", str(tmp_path)]
+    )
+
+    assert result.exit_code == 2, result.output
+    assert "no access" in result.output
+
+
 @pytest.mark.parametrize(
     ("root", "copy", "billed"),
     [
