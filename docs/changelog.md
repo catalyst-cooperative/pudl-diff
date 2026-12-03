@@ -8,7 +8,7 @@ When a version is released, rename the topmost section to that version and its d
 start a new "(unreleased)" section above it. Don't write the changes of a release anywhere
 else. See AGENTS.md's Documentation section for more. -->
 
-## v0.1.2 (unreleased)
+## v0.1.2 (2026-12-02)
 
 ### 2026-12-02
 
