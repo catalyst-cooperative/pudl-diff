@@ -15,10 +15,13 @@ from pytest_console_scripts import ScriptRunner
 from pudl_diff.dataset_report import PudlDiffReport
 
 # Every run reads from the public bucket, so CI only does so on one platform.
-pytestmark = pytest.mark.skipif(
-    "CI" in os.environ and sys.platform != "linux",
-    reason="CI only reads PUDL's public data on Linux.",
-)
+pytestmark = [
+    pytest.mark.network,
+    pytest.mark.skipif(
+        "CI" in os.environ and sys.platform != "linux",
+        reason="CI only reads PUDL's public data on Linux.",
+    ),
+]
 
 STABLE = "s3://pudl.catalyst.coop/stable"
 NIGHTLY = "s3://pudl.catalyst.coop/nightly"

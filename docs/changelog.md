@@ -30,6 +30,7 @@ else. See AGENTS.md's Documentation section for more. -->
 
 - Integration tests compare small tables from the latest stable release and nightly build, both in place and downloaded, with anonymous access to S3.
     The other tests only read local or stand-in data, so didn't notice that the public bucket couldn't be read without credentials. !16
+- The pre-commit hook runs `pixi run test-fast`, which leaves out the tests that read PUDL's published data, since they're slow and can fail for reasons unrelated to a commit. !16
 
 ## v0.1.2 (2026-12-02)
 

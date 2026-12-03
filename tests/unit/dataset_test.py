@@ -8,6 +8,7 @@ from pathlib import Path
 
 import polars as pl
 import pytest
+from pytest_mock import MockerFixture
 
 from pudl_diff.dataset import PudlDiffDataset
 from pudl_diff.table import run_table_diff
@@ -324,11 +325,15 @@ def _write_geometry(root: Path, crs: str) -> PudlDiffDataset:
     return PudlDiffDataset(root)
 
 
-def test_a_change_of_coordinate_system_alone_is_reported(tmp_path: Path):
+def test_a_change_of_coordinate_system_alone_is_reported(
+    tmp_path: Path, mocker: MockerFixture
+):
     """The same geometry bytes mean different places in another coordinate system.
 
     Regression test: loading geometries as plain binary discarded the coordinate system.
     """
+    # With no datapackage, don't go looking for a primary key in the nightly build's.
+    mocker.patch("pudl_diff.defaults._nightly_primary_key", return_value=None)
     left = _write_geometry(tmp_path / "left", "EPSG:4269")
     right = _write_geometry(tmp_path / "right", "EPSG:4326")
 

@@ -110,6 +110,9 @@ explain *why* the codebase looks the way it does.
     comparisons of small tables from PUDL's public S3 bucket, which need network access
     but no credentials; never download whole archives such as `pudl_parquet.zip`). CI only runs those
     comparisons on Linux, so their file is left out of the coverage measurement.
+- Tests that read PUDL's published data are marked `network`. They're slow, so the
+    pre-commit hook runs `pixi run test-fast`, which leaves them out. CI and
+    `pixi run test` run everything.
 - Run the full suite with `pixi run test`. To iterate quickly on a single test file
     or `-k` expression while debugging, `pixi run pytest <args>` works too, but always
     confirm with the full `pixi run test` before calling something done -- it also

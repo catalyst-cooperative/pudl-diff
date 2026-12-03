@@ -122,7 +122,7 @@ repos:
   ########################################################################################
   - repo: local
     hooks:
-      # Run the (fast) tests
+      # Run the fast tests, which leaves out those that read PUDL's published data
       - id: pytest
         name: pytest
         stages: [pre-commit]
@@ -130,7 +130,7 @@ repos:
         verbose: false
         pass_filenames: false
         always_run: true
-        entry: pixi run test
+        entry: pixi run test-fast
       # Type check with pyrefly. This has to be a local hook rather than an official
       # pre-commit repo for pyrefly: running it through the pixi environment (which
       # already has every dependency installed) avoids needing network access to

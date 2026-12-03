@@ -101,6 +101,9 @@ filterwarnings = ["error"]
 # Errors on unknown config keys and markers, unexpected passes of xfail tests, and
 # parametrized tests whose IDs aren't unique.
 strict = true
+markers = [
+  "network: reads PUDL's published data, which is slow; left out of `test-fast`",
+]
 
 # Quiet output: one character per test and one line per module. If you need to see the
 # names of the tests, or logs as they are emitted, override the options:
@@ -302,6 +305,14 @@ test = { cmd = "coverage xml --quiet && coverage report --sort=cover", depends-o
   "test-unit",
   "test-integration",
 ], description = "Run all tests and report combined coverage, failing if it's below the configured threshold." }
+# What the pre-commit hook runs: everything but the tests marked "network". CI runs
+# `test`, which includes them.
+test-offline = { cmd = "pytest --cov --cov-append --cov-report= --cov-fail-under=0 -m 'not network' src/pudl_diff tests", depends-on = [
+  "test-erase",
+], description = "Run the tests that aren't marked network, with coverage instrumentation." }
+test-fast = { cmd = "coverage report --sort=cover", depends-on = [
+  "test-offline",
+], description = "Run all but the slow network tests, failing if coverage is below the configured threshold." }
 
 lint-ruff = { cmd = "ruff check . && ruff format --check .", description = "Check code style, correctness and formatting with ruff, without modifying files." }
 lint-pyrefly = { cmd = "pyrefly check --min-severity warn", description = "Type check the code with pyrefly, failing on warnings as well as errors." }
