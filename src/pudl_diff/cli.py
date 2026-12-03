@@ -13,7 +13,7 @@ from upath import UPath
 from pudl_diff import __version__, table_report
 from pudl_diff.dataset import PudlDiffDataset
 from pudl_diff.dataset_report import REPORT_FILENAME, PudlDiffReport
-from pudl_diff.defaults import default_right_root, nightly_root
+from pudl_diff.defaults import default_right_root, nightly_root, public_upath
 from pudl_diff.download import download, is_archive
 from pudl_diff.logs import LOGGER_NAME
 from pudl_diff.runner import run_dataset_diff
@@ -123,7 +123,7 @@ def _show_saved_report(location: str, *, verbose: bool) -> int:
     `location` is a local or remote (e.g. `gs://...`) path to a report file, or to a
     directory containing one.
     """
-    report_path = UPath(location)
+    report_path = public_upath(location)
     try:
         if report_path.is_dir():
             report_path /= REPORT_FILENAME

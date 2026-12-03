@@ -47,6 +47,22 @@ def nightly_root() -> UPath:
     return UPath(NIGHTLY_ROOT, anon=True)
 
 
+def public_upath(path: str | os.PathLike[str] | UPath) -> UPath:
+    """A `UPath` to `path`, read anonymously if it's in PUDL's public S3 bucket.
+
+    Without this, reading the bucket would need AWS credentials. A path that already
+    has storage options, such as credentials, is left as it is.
+    """
+    upath = UPath(path)
+    if (
+        upath.protocol in ("s3", "s3a")
+        and upath.drive == PUDL_CATALYST_COOP_HOST
+        and not upath.storage_options
+    ):
+        return UPath(upath, anon=True)
+    return upath
+
+
 def default_right_root() -> Path:
     """The Parquet outputs of the local PUDL build: `$PUDL_OUTPUT/parquet`.
 

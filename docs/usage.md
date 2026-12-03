@@ -21,6 +21,7 @@ pudl_diff [TABLE_NAME ...] [OPTIONS]
 
 By default, `pudl_diff` compares the most recent successful nightly build (`s3://pudl.catalyst.coop/nightly/`, the "left"/reference dataset) against your local build's outputs at `$PUDL_OUTPUT/parquet` (the "right" dataset), so the diff reads as "what's changed locally since the last nightly build."
 Override `--left`/`--right` to compare any two dataset roots instead -- each one is either a local directory or a remote URL (e.g. an S3 bucket) containing a full PUDL ETL run's Parquet files and a `datapackage.json` descriptor.
+PUDL's public S3 bucket, `s3://pudl.catalyst.coop`, is read anonymously, so it needs no AWS credentials.
 
 You can give one or more table names.
 If you give none, `pudl_diff` compares **every table that has a Parquet file in both datasets**.

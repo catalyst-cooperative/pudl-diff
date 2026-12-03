@@ -14,6 +14,7 @@ from pudl_diff.defaults import (
     PUDL_CATALYST_COOP_DESCRIPTOR_NAME,
     PUDL_CATALYST_COOP_HOST,
     fallback_primary_key,
+    public_upath,
 )
 from pudl_diff.logs import get_logger
 
@@ -60,9 +61,10 @@ class PudlDiffDataset:
                 datapackage descriptor. A local path is made absolute, with any
                 symlinks resolved, so that it doesn't depend on the working
                 directory. May be a local path or a remote path
-                (e.g. `s3://...`) understood by `upath.UPath`. If
+                (e.g. `s3://...`) understood by `upath.UPath`. PUDL's public
+                S3 bucket is read anonymously. If
                 credentials or other filesystem options (e.g. `anon=True` for
-                a public S3 bucket) are required, construct a
+                another public S3 bucket) are required, construct a
                 `UPath` with those options and pass it in
                 directly.
             descriptor_name: Filename of the datapackage descriptor within
@@ -76,7 +78,7 @@ class PudlDiffDataset:
                 deployed to a permanent URL, or a public dataset read through a
                 faster mirror. Purely descriptive: all reads use `root`.
         """
-        dataset_root = UPath(root)
+        dataset_root = public_upath(root)
         if dataset_root.protocol in ("", "file", "local"):
             # A dataset on the local filesystem is always identified by its absolute
             # path, so that it doesn't depend on the directory this was run from.

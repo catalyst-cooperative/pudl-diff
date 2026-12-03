@@ -37,6 +37,20 @@ def test_nightly_root_without_pudl(without_pudl):
     assert root.storage_options["anon"] is True
 
 
+@pytest.mark.parametrize(
+    ("path", "options"),
+    [
+        ("s3://pudl.catalyst.coop/nightly", {"anon": True}),
+        (UPath("s3://pudl.catalyst.coop/nightly", profile="p"), {"profile": "p"}),
+        ("s3://some-other-bucket/nightly", {}),
+        ("gs://pudl.catalyst.coop/nightly", {}),
+    ],
+)
+def test_public_upath(path, options):
+    """Only PUDL's public S3 bucket is read anonymously, unless options are given."""
+    assert dict(defaults.public_upath(path).storage_options) == options
+
+
 def test_nightly_root_uses_pudls_when_installed(mocker):
     """If PUDL is installed, its own idea of where the nightly builds are is used."""
     pudl_root = UPath("s3://elsewhere/nightly/", anon=True)

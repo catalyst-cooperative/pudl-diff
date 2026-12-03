@@ -18,6 +18,11 @@ else. See AGENTS.md's Documentation section for more. -->
     A comparison reads large tables more than once, which made comparisons of remote datasets slow, and downloading datasets to compare them had to be done by hand.
     A dataset can also be a zip archive, such as `pudl_parquet.zip`, and `--billing-project` allows copying from requester-pays buckets. #15
 
+#### Access to public data
+
+- PUDL's public S3 bucket is now read anonymously wherever it's named, including by the default nightly baseline.
+    Without AWS credentials of their own, users couldn't read it from the command line. #15
+
 ## v0.1.2 (2026-12-02)
 
 ### 2026-12-02
