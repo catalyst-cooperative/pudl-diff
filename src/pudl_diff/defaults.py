@@ -24,6 +24,8 @@ logger: logging.Logger = get_logger(__name__)
 
 PUDL_CATALYST_COOP_HOST = "pudl.catalyst.coop"
 """The bucket of PUDL's published outputs, on both S3 and GCS."""
+PUDL_S3_REGION = "us-west-2"
+"""The AWS region of PUDL's public S3 bucket."""
 PUDL_CATALYST_COOP_DESCRIPTOR_NAME = "pudl_parquet_datapackage.json"
 """What the published outputs at `PUDL_CATALYST_COOP_HOST` call their
 datapackage descriptor, instead of `datapackage.json`."""

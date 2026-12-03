@@ -21,7 +21,8 @@ else. See AGENTS.md's Documentation section for more. -->
 #### Access to public data
 
 - PUDL's public S3 bucket is now read anonymously wherever it's named, including by the default nightly baseline.
-    Without AWS credentials of their own, users couldn't read it from the command line. !16, #15
+    Without AWS credentials of their own, users couldn't read it from the command line.
+    On Linux, tables also couldn't be read in place without a configured AWS region. !16, #15
 
 #### Testing
 

@@ -13,6 +13,7 @@ from pudl_diff.datapackage import Datapackage, Resource
 from pudl_diff.defaults import (
     PUDL_CATALYST_COOP_DESCRIPTOR_NAME,
     PUDL_CATALYST_COOP_HOST,
+    PUDL_S3_REGION,
     fallback_primary_key,
     public_upath,
 )
@@ -227,8 +228,16 @@ class PudlDiffDataset:
         # ValueError deep inside polars' Rust backend rather than coercing them.
         storage_options = {
             key: str(value) for key, value in path.storage_options.items()
-        } or None
-        return pl.scan_parquet(str(path), storage_options=storage_options)
+        }
+        # Polars doesn't act on `anon`, and without being told not to sign requests it
+        # looks for credentials.
+        if storage_options.get("anon") == "True":
+            storage_options.setdefault("skip_signature", "true")
+        # Polars can't look up the region of a bucket with dots in its name: the host
+        # it asks doesn't match S3's TLS certificate.
+        if path.protocol in ("s3", "s3a") and path.drive == PUDL_CATALYST_COOP_HOST:
+            storage_options.setdefault("region", PUDL_S3_REGION)
+        return pl.scan_parquet(str(path), storage_options=storage_options or None)
 
     def provenance(self) -> DatasetProvenance:
         """This dataset's own build provenance, from its datapackage descriptor.
