@@ -23,6 +23,11 @@ else. See AGENTS.md's Documentation section for more. -->
 - PUDL's public S3 bucket is now read anonymously wherever it's named, including by the default nightly baseline.
     Without AWS credentials of their own, users couldn't read it from the command line. #15
 
+#### Testing
+
+- Integration tests compare small tables from the latest stable release and nightly build, both in place and downloaded, with anonymous access to S3.
+    The other tests only read local or stand-in data, so didn't notice that the public bucket couldn't be read without credentials.
+
 ## v0.1.2 (2026-12-02)
 
 ### 2026-12-02

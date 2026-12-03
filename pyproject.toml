@@ -210,6 +210,9 @@ multiline-quotes = "double"
 # Measure the tests and scripts as well as the package, which finds tests that never run,
 # and helpers and fixtures nothing uses.
 source = ["src/pudl_diff", "tests", "scripts"]
+# Skipped in CI except on Linux, so measuring it would fail the other platforms. Its
+# comparisons run in subprocesses, so it adds nothing to the package's coverage.
+omit = ["tests/integration/public_data_test.py"]
 # Count every branch as well as every line, so that a condition that is only ever
 # true, or only ever false, in the tests shows up as missing coverage.
 branch = true

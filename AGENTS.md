@@ -106,7 +106,10 @@ explain *why* the codebase looks the way it does.
 
 - Tests live under `tests/`, split into `tests/unit/` (fast, no network: the
     datasets to compare are built from small Parquet files in temporary directories)
-    and `tests/integration/` (exercises the installed console script).
+    and `tests/integration/` (exercises the installed console script, including
+    comparisons of small tables from PUDL's public S3 bucket, which need network access
+    but no credentials; never download whole archives such as `pudl_parquet.zip`). CI only runs those
+    comparisons on Linux, so their file is left out of the coverage measurement.
 - Run the full suite with `pixi run test`. To iterate quickly on a single test file
     or `-k` expression while debugging, `pixi run pytest <args>` works too, but always
     confirm with the full `pixi run test` before calling something done -- it also
