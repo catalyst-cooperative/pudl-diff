@@ -8,7 +8,33 @@ When a version is released, rename the topmost section to that version and its d
 start a new "(unreleased)" section above it. Don't write the changes of a release anywhere
 else. See AGENTS.md's Documentation section for more. -->
 
-## v0.1.2 (unreleased)
+## v0.1.4 (unreleased)
+
+## v0.1.3 (2026-12-03)
+
+### 2026-12-03
+
+#### Downloads
+
+- Datasets can be downloaded to local disk before they're compared, with `--download`, `--left-dir` and `--right-dir`, or with [`download()`][pudl_diff.download.download].
+    A comparison reads large tables more than once, which made comparisons of remote datasets slow, and downloading datasets to compare them had to be done by hand.
+    A dataset can also be a zip archive, such as `pudl_parquet.zip`, and `--billing-project` allows copying from requester-pays buckets.
+    A file that fails to copy is retried, with longer timeouts for S3, since large downloads on a busy connection could time out.
+    A failed download exits 2 and names the type of error. !16, #15
+
+#### Access to public data
+
+- PUDL's public S3 bucket is now read anonymously wherever it's named, including by the default nightly baseline.
+    Without AWS credentials of their own, users couldn't read it from the command line.
+    On Linux, tables also couldn't be read in place without a configured AWS region. !16, #15
+
+#### Testing
+
+- Integration tests compare small tables from the latest stable release and nightly build, both in place and downloaded, with anonymous access to S3.
+    The other tests only read local or stand-in data, so didn't notice that the public bucket couldn't be read without credentials. !16
+- The pre-commit hook runs `pixi run test-fast`, which leaves out the tests that read PUDL's published data, since they're slow and can fail for reasons unrelated to a commit. !16
+
+## v0.1.2 (2026-12-02)
 
 ### 2026-12-02
 

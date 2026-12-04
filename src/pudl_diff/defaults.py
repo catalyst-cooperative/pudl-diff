@@ -24,6 +24,8 @@ logger: logging.Logger = get_logger(__name__)
 
 PUDL_CATALYST_COOP_HOST = "pudl.catalyst.coop"
 """The bucket of PUDL's published outputs, on both S3 and GCS."""
+PUDL_S3_REGION = "us-west-2"
+"""The AWS region of PUDL's public S3 bucket."""
 PUDL_CATALYST_COOP_DESCRIPTOR_NAME = "pudl_parquet_datapackage.json"
 """What the published outputs at `PUDL_CATALYST_COOP_HOST` call their
 datapackage descriptor, instead of `datapackage.json`."""
@@ -45,6 +47,22 @@ def nightly_root() -> UPath:
     if (pudl := _import_pudl()) is not None:
         return pudl.PUDL_NIGHTLY_BUILDS_BASE_PATH
     return UPath(NIGHTLY_ROOT, anon=True)
+
+
+def public_upath(path: str | os.PathLike[str] | UPath) -> UPath:
+    """A `UPath` to `path`, read anonymously if it's in PUDL's public S3 bucket.
+
+    Without this, reading the bucket would need AWS credentials. A path that already
+    has storage options, such as credentials, is left as it is.
+    """
+    upath = UPath(path)
+    if (
+        upath.protocol in ("s3", "s3a")
+        and upath.drive == PUDL_CATALYST_COOP_HOST
+        and not upath.storage_options
+    ):
+        return UPath(upath, anon=True)
+    return upath
 
 
 def default_right_root() -> Path:

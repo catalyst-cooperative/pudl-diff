@@ -15,14 +15,16 @@ from pudl_diff.table import TableDiffResult, compare_table, run_table_diff
 from pudl_diff.table_report import DiffOptions
 
 
-def test_run_table_diff_succeeds_without_left_datapackage(tmp_path: Path, make_dataset):
+def test_run_table_diff_succeeds_without_left_datapackage(
+    tmp_path: Path, make_dataset, mocker
+):
     """The local-dev scenario this fix targets: no datapackage.json at all.
 
-    Uses a real PUDL table name (with a real primary key column) so the
-    fallback to `pudl.metadata.classes.PUDL_PACKAGE` in `primary_key()`
-    has something to find, letting the comparison run end to end even
-    though the left dataset can't describe itself at all.
+    The left dataset can't describe itself at all, so its primary key comes from the
+    fallback, standing in here for the nightly build's datapackage, and the comparison
+    runs end to end.
     """
+    mocker.patch("pudl_diff.defaults._nightly_primary_key", return_value=["code"])
     table_name = "core_eia__codes_wet_dry_bottom"
     left_root = tmp_path / "left"
     left_root.mkdir()

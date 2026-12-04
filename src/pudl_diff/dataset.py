@@ -13,7 +13,9 @@ from pudl_diff.datapackage import Datapackage, Resource
 from pudl_diff.defaults import (
     PUDL_CATALYST_COOP_DESCRIPTOR_NAME,
     PUDL_CATALYST_COOP_HOST,
+    PUDL_S3_REGION,
     fallback_primary_key,
+    public_upath,
 )
 from pudl_diff.logs import get_logger
 
@@ -60,9 +62,10 @@ class PudlDiffDataset:
                 datapackage descriptor. A local path is made absolute, with any
                 symlinks resolved, so that it doesn't depend on the working
                 directory. May be a local path or a remote path
-                (e.g. `s3://...`) understood by `upath.UPath`. If
+                (e.g. `s3://...`) understood by `upath.UPath`. PUDL's public
+                S3 bucket is read anonymously. If
                 credentials or other filesystem options (e.g. `anon=True` for
-                a public S3 bucket) are required, construct a
+                another public S3 bucket) are required, construct a
                 `UPath` with those options and pass it in
                 directly.
             descriptor_name: Filename of the datapackage descriptor within
@@ -76,7 +79,7 @@ class PudlDiffDataset:
                 deployed to a permanent URL, or a public dataset read through a
                 faster mirror. Purely descriptive: all reads use `root`.
         """
-        dataset_root = UPath(root)
+        dataset_root = public_upath(root)
         if dataset_root.protocol in ("", "file", "local"):
             # A dataset on the local filesystem is always identified by its absolute
             # path, so that it doesn't depend on the directory this was run from.
@@ -225,8 +228,16 @@ class PudlDiffDataset:
         # ValueError deep inside polars' Rust backend rather than coercing them.
         storage_options = {
             key: str(value) for key, value in path.storage_options.items()
-        } or None
-        return pl.scan_parquet(str(path), storage_options=storage_options)
+        }
+        # Polars doesn't act on `anon`, and without being told not to sign requests it
+        # looks for credentials.
+        if storage_options.get("anon") == "True":
+            storage_options.setdefault("skip_signature", "true")
+        # Polars can't look up the region of a bucket with dots in its name: the host
+        # it asks doesn't match S3's TLS certificate.
+        if path.protocol in ("s3", "s3a") and path.drive == PUDL_CATALYST_COOP_HOST:
+            storage_options.setdefault("region", PUDL_S3_REGION)
+        return pl.scan_parquet(str(path), storage_options=storage_options or None)
 
     def provenance(self) -> DatasetProvenance:
         """This dataset's own build provenance, from its datapackage descriptor.

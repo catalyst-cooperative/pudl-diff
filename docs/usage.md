@@ -21,6 +21,7 @@ pudl_diff [TABLE_NAME ...] [OPTIONS]
 
 By default, `pudl_diff` compares the most recent successful nightly build (`s3://pudl.catalyst.coop/nightly/`, the "left"/reference dataset) against your local build's outputs at `$PUDL_OUTPUT/parquet` (the "right" dataset), so the diff reads as "what's changed locally since the last nightly build."
 Override `--left`/`--right` to compare any two dataset roots instead -- each one is either a local directory or a remote URL (e.g. an S3 bucket) containing a full PUDL ETL run's Parquet files and a `datapackage.json` descriptor.
+PUDL's public S3 bucket, `s3://pudl.catalyst.coop`, is read anonymously, so it needs no AWS credentials.
 
 You can give one or more table names.
 If you give none, `pudl_diff` compares **every table that has a Parquet file in both datasets**.
@@ -73,6 +74,53 @@ It exits with the code that comparison did, and can't be combined with the optio
 
 ```bash
 pudl_diff --from-report path/to/pudl_diff_report.json
+```
+
+## Downloads and archives
+
+By default, remote datasets are read where they are.
+That's quickest for a few small tables, but large tables are read more than once, so for a comparison of many or large tables it's usually faster to copy the datasets first:
+
+```console
+pudl_diff --download --left s3://pudl.catalyst.coop/stable
+```
+
+`--download` (or `-d`) applies to both the left and right datasets: each one that is remote is copied into its own temporary directory, which is removed afterwards.
+A local dataset is compared where it is.
+To keep a copy, give a directory with `--left-dir` or `--right-dir`, which copies that side whether or not it's remote, with or without `--download`.
+It is created if necessary, and files already in it are overwritten; nothing is reused.
+If it holds Parquet files that the dataset doesn't, they would be compared as if they belonged to it, so this is an error.
+Only the tables you name are copied, or every table if you name none.
+
+A dataset can also be a zip archive, local or remote, which is always extracted:
+
+```console
+pudl_diff --left s3://pudl.catalyst.coop/nightly/pudl_parquet.zip --left-dir nightly
+```
+
+A file that fails to copy is tried a few times before the whole download is given up.
+Use `--loglevel debug` to see where a failed download went wrong.
+
+Temporary copies go in the system's temporary directory, which `TMPDIR` can change.
+Make sure it has room: PUDL's Parquet outputs are over 10 GB, and a remote archive briefly needs twice its size.
+
+`gs://pudl.catalyst.coop` is a requester-pays bucket.
+Copying from it needs Google Cloud credentials and a project to bill, given with `--billing-project` or `GCP_BILLING_PROJECT`:
+
+```console
+pudl_diff --download --billing-project my-project --left gs://pudl.catalyst.coop/nightly
+```
+
+Requester-pays buckets can only be copied from, not read in place.
+
+From Python, use [`download()`][pudl_diff.download.download], and give any storage options on the dataset's `UPath`:
+
+```python
+dataset = PudlDiffDataset(
+    UPath("gs://pudl.catalyst.coop/nightly", requester_pays="my-project")
+)
+with download(dataset) as left:
+    report = run_dataset_diff(left, right, output_path)
 ```
 
 ## Interpreting the results

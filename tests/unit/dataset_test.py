@@ -8,6 +8,7 @@ from pathlib import Path
 
 import polars as pl
 import pytest
+from pytest_mock import MockerFixture
 
 from pudl_diff.dataset import PudlDiffDataset
 from pudl_diff.table import run_table_diff
@@ -153,7 +154,30 @@ def test_scan_table_stringifies_non_string_storage_options(
     scan_parquet_spy = mocker.spy(pl, "scan_parquet")
     dataset.scan_table("table_with_pk")
     _, kwargs = scan_parquet_spy.call_args
-    assert kwargs["storage_options"] == {"anon": "True", "region": "us-west-2"}
+    assert kwargs["storage_options"] == {
+        "anon": "True",
+        "region": "us-west-2",
+        "skip_signature": "true",
+    }
+
+
+@pytest.mark.parametrize(
+    ("root", "options"),
+    [
+        (
+            "s3://pudl.catalyst.coop/nightly",
+            {"anon": "True", "skip_signature": "true", "region": "us-west-2"},
+        ),
+        ("s3://some-bucket/nightly", None),
+    ],
+)
+def test_scan_table_options_for_s3(mocker, root, options):
+    """Polars is told how to read PUDL's public bucket, but not about other buckets."""
+    scan_parquet = mocker.patch.object(pl, "scan_parquet")
+
+    PudlDiffDataset(root).scan_table("t")
+
+    assert scan_parquet.call_args.kwargs["storage_options"] == options
 
 
 def test_a_datapackage_is_read_as_utf8(tmp_path: Path, pk_resource):
@@ -301,11 +325,15 @@ def _write_geometry(root: Path, crs: str) -> PudlDiffDataset:
     return PudlDiffDataset(root)
 
 
-def test_a_change_of_coordinate_system_alone_is_reported(tmp_path: Path):
+def test_a_change_of_coordinate_system_alone_is_reported(
+    tmp_path: Path, mocker: MockerFixture
+):
     """The same geometry bytes mean different places in another coordinate system.
 
     Regression test: loading geometries as plain binary discarded the coordinate system.
     """
+    # With no datapackage, don't go looking for a primary key in the nightly build's.
+    mocker.patch("pudl_diff.defaults._nightly_primary_key", return_value=None)
     left = _write_geometry(tmp_path / "left", "EPSG:4269")
     right = _write_geometry(tmp_path / "right", "EPSG:4326")
 

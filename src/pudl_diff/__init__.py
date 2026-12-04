@@ -24,6 +24,8 @@ The modules are layered, each importing only from those before it in this list:
   [`dataset`][pudl_diff.dataset] and [`performance`][pudl_diff.performance]:
   the base class of the report's models, formatting sizes and durations, access to a
   dataset and its tables, and sampling memory and CPU use.
+* [`download`][pudl_diff.download]:
+  downloading a remote or archived dataset to local disk.
 * [`schema`][pudl_diff.schema], [`row_counts`][pudl_diff.row_counts] and
   [`rows`][pudl_diff.rows]:
   the three comparisons of a pair of tables, from cheapest to most expensive.

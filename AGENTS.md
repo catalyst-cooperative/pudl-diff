@@ -106,7 +106,13 @@ explain *why* the codebase looks the way it does.
 
 - Tests live under `tests/`, split into `tests/unit/` (fast, no network: the
     datasets to compare are built from small Parquet files in temporary directories)
-    and `tests/integration/` (exercises the installed console script).
+    and `tests/integration/` (exercises the installed console script, including
+    comparisons of small tables from PUDL's public S3 bucket, which need network access
+    but no credentials; never download whole archives such as `pudl_parquet.zip`). CI only runs those
+    comparisons on Linux, so their file is left out of the coverage measurement.
+- Tests that read PUDL's published data are marked `network`. They're slow, so the
+    pre-commit hook runs `pixi run test-fast`, which leaves them out. CI and
+    `pixi run test` run everything.
 - Run the full suite with `pixi run test`. To iterate quickly on a single test file
     or `-k` expression while debugging, `pixi run pytest <args>` works too, but always
     confirm with the full `pixi run test` before calling something done -- it also
@@ -221,8 +227,10 @@ needs to review changes to sensitive areas of the code.
 
 - `data/` and `reports/` in a local checkout hold large datasets and reports used for
     manual testing. They are git-ignored; never commit anything from them.
-- Comparisons of remote datasets read from PUDL's public S3 bucket anonymously. Don't
-    add code that writes to, or needs credentials for, any remote storage.
+- Comparisons of remote datasets read from PUDL's public S3 bucket anonymously by
+    default. Don't add code that writes to any remote storage, or that needs
+    credentials for the defaults. Credentials are only for reading a location the user
+    chose that requires them, such as a requester-pays bucket.
 
 ## Gotchas
 

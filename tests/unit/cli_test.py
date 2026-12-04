@@ -15,6 +15,7 @@ from upath import UPath
 import pudl_diff
 from pudl_diff.cli import (
     REPORT_FILENAME,
+    _dataset,
     _set_log_level,
     main,
 )
@@ -1312,3 +1313,103 @@ def test_max_compare_rows_of_zero_means_no_limit(tmp_path: Path, two_table_args)
     assert result.exit_code == 1, result.output
 
     assert _load_report(tmp_path / "out")["options"]["max_compare_rows"] is None
+
+
+@pytest.mark.parametrize(
+    "extra_args",
+    [
+        ["--download"],
+        ["-d"],
+        ["--left-dir", "{tmp}/left_copy", "--right-dir", "{tmp}/right_copy"],
+        ["t", "--right-table", "u", "--left-dir", "{tmp}/left_copy"],
+    ],
+)
+def test_comparing_copies_reports_the_original_roots(
+    tmp_path: Path, write_two_datasets, extra_args
+):
+    """Copying changes where data is read from, not what the report records."""
+    left, right = write_two_datasets(tmp_path, {"t": ["a"]}, {"t": ["a"], "u": ["a"]})
+    args = [arg.format(tmp=tmp_path) for arg in extra_args]
+
+    result = CliRunner().invoke(
+        main,
+        [
+            *args,
+            *("--left", str(left.root), "--right", str(right.root)),
+            *("--output-path", str(tmp_path / "out")),
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    report = json.loads((tmp_path / "out" / "pudl_diff_report.json").read_text())
+    assert report["left_dataset"]["root"] == str(left.root)
+    assert report["right_dataset"]["root"] == str(right.root)
+    if "--left-dir" in args:
+        assert (tmp_path / "left_copy" / "t.parquet").is_file()
+
+
+def test_archives_are_extracted(tmp_path: Path, write_two_datasets):
+    """An archive is compared without any option asking for a copy."""
+    left, right = write_two_datasets(tmp_path, {"t": ["a"]}, {"t": ["b"]})
+    archive = shutil.make_archive(str(tmp_path / "left"), "zip", left.root)
+
+    result = CliRunner().invoke(
+        main,
+        [
+            *("--left", archive, "--right", str(right.root)),
+            *("--output-path", str(tmp_path / "out")),
+        ],
+    )
+
+    assert result.exit_code == 1, result.output
+
+
+@pytest.mark.parametrize(
+    ("args", "exit_code"),
+    [
+        # Nothing to copy, so nothing is compared.
+        (["--left", "{tmp}/missing.zip", "--right", "{tmp}"], 2),
+        (["--left-dir", "{tmp}/copy", "--right-dir", "{tmp}/copy"], 2),
+    ],
+)
+def test_unusable_copies_exit_two(tmp_path: Path, args, exit_code):
+    """Failing to copy isn't reported as a difference."""
+    args = [arg.format(tmp=tmp_path) for arg in args]
+
+    result = CliRunner().invoke(main, args, env={"PUDL_OUTPUT": str(tmp_path)})
+
+    assert result.exit_code == exit_code, result.output
+    assert not (tmp_path / "pudl_diff_report.json").exists()
+
+
+def test_any_download_error_exits_two(mocker, tmp_path: Path):
+    """Errors from storage libraries, which needn't be `OSError`s, exit 2 too."""
+    mocker.patch("pudl_diff.cli.download", side_effect=RuntimeError("no access"))
+
+    result = CliRunner().invoke(
+        main, ["-d", "--left", str(tmp_path), "--right", str(tmp_path)]
+    )
+
+    assert result.exit_code == 2, result.output
+    assert "RuntimeError: no access" in result.output
+
+
+@pytest.mark.parametrize(
+    ("root", "copy", "billed"),
+    [
+        ("gs://bucket/nightly", True, True),
+        ("gs://bucket/pudl_parquet.zip", False, True),
+        # Polars can't bill a project, so datasets read in place are left alone.
+        ("gs://bucket/nightly", False, False),
+        ("s3://bucket/nightly", True, False),
+    ],
+)
+def test_billing_project_applies_to_gcs_copies(mocker, root, copy, billed):
+    """The project is only billed for GCS datasets that get copied."""
+    # Don't ask a real bucket whether the archive is a directory.
+    mocker.patch.object(UPath, "is_dir", return_value=False)
+
+    dataset = _dataset(root, "my-project", downloaded=copy)
+
+    options = dataset.root.storage_options
+    assert (options.get("requester_pays") == "my-project") is billed
