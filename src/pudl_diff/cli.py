@@ -14,7 +14,7 @@ from pudl_diff.dataset import PudlDiffDataset
 from pudl_diff.dataset_report import REPORT_FILENAME, PudlDiffReport
 from pudl_diff.defaults import default_right_root, nightly_root, public_upath
 from pudl_diff.download import download, is_archive
-from pudl_diff.logs import LOGGER_NAME
+from pudl_diff.logs import LOGGER_NAME, get_logger
 from pudl_diff.runner import run_dataset_diff
 from pudl_diff.table import MAX_COMPARE_ROWS
 from pudl_diff.terminal import TerminalProgress, echo_summary
@@ -77,6 +77,8 @@ def _echo_outcome(
     else:
         echo_summary(report, progress.outcomes, report_path, saved=saved)
 
+
+logger: logging.Logger = get_logger(__name__)
 
 _COMPARISON_OPTIONS = (
     "table_names",
@@ -196,7 +198,11 @@ def _maybe_download(
                     download(dataset, directory, table_names)
                 )
         except Exception as e:
-            raise _DownloadError(f"Couldn't download {dataset.root}: {e}") from e
+            logger.debug("The download failed.", exc_info=True)
+            # Some errors, such as timeouts, have no message of their own.
+            raise _DownloadError(
+                f"Couldn't download {dataset.root}: {type(e).__name__}: {e}"
+            ) from e
         yield dataset
 
 

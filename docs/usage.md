@@ -98,6 +98,9 @@ A dataset can also be a zip archive, local or remote, which is always extracted:
 pudl_diff --left s3://pudl.catalyst.coop/nightly/pudl_parquet.zip --left-dir nightly
 ```
 
+A file that fails to copy is tried a few times before the whole download is given up.
+Use `--loglevel debug` to see where a failed download went wrong.
+
 Temporary copies go in the system's temporary directory, which `TMPDIR` can change.
 Make sure it has room: PUDL's Parquet outputs are over 10 GB, and a remote archive briefly needs twice its size.
 

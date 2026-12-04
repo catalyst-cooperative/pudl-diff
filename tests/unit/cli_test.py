@@ -1391,7 +1391,7 @@ def test_any_download_error_exits_two(mocker, tmp_path: Path):
     )
 
     assert result.exit_code == 2, result.output
-    assert "no access" in result.output
+    assert "RuntimeError: no access" in result.output
 
 
 @pytest.mark.parametrize(

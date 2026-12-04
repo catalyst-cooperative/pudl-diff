@@ -18,7 +18,9 @@ else. See AGENTS.md's Documentation section for more. -->
 
 - Datasets can be downloaded to local disk before they're compared, with `--download`, `--left-dir` and `--right-dir`, or with [`download()`][pudl_diff.download.download].
     A comparison reads large tables more than once, which made comparisons of remote datasets slow, and downloading datasets to compare them had to be done by hand.
-    A dataset can also be a zip archive, such as `pudl_parquet.zip`, and `--billing-project` allows copying from requester-pays buckets. A failed download exits 2. !16, #15
+    A dataset can also be a zip archive, such as `pudl_parquet.zip`, and `--billing-project` allows copying from requester-pays buckets.
+    A file that fails to copy is retried, with longer timeouts for S3, since large downloads on a busy connection could time out.
+    A failed download exits 2 and names the type of error. !16, #15
 
 #### Access to public data
 

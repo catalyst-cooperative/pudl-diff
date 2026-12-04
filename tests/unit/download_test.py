@@ -10,7 +10,7 @@ from pytest_mock import MockerFixture
 from upath import UPath
 
 from pudl_diff.dataset import PudlDiffDataset
-from pudl_diff.download import download
+from pudl_diff.download import _patient, download
 
 FILES = {
     "datapackage.json": b'{"resources": []}',
@@ -21,6 +21,12 @@ FILES = {
 
 def _contents(root: Path) -> dict[str, bytes]:
     return {path.name: path.read_bytes() for path in root.iterdir()}
+
+
+@pytest.fixture(autouse=True)
+def sleep(mocker: MockerFixture):
+    """Don't wait between attempts to copy a file."""
+    return mocker.patch("time.sleep")
 
 
 @pytest.fixture
@@ -168,3 +174,54 @@ def test_an_archive_without_a_descriptor_can_be_copied(tmp_path):
         zf.writestr("a.parquet", b"aaa")
 
     assert _download(PudlDiffDataset(path)) == {"a.parquet": b"aaa"}
+
+
+@pytest.mark.parametrize(
+    ("errors", "attempts", "succeeds"),
+    [
+        ([TimeoutError(), TimeoutError()], 3, True),
+        ([TimeoutError()] * 4, 4, False),
+        ([PermissionError()], 1, False),
+    ],
+)
+def test_a_failed_file_is_tried_again(
+    tmp_path, remote, mocker: MockerFixture, errors, attempts, succeeds
+):
+    """Passing failures are retried a few times, and others not at all."""
+    pending = list(errors)
+    calls = []
+
+    def get_file(_self, _source, destination):
+        calls.append(destination)
+        if pending:
+            raise pending.pop(0)
+        Path(destination).write_bytes(FILES["a.parquet"])
+
+    mocker.patch.object(type(remote.fs), "get_file", get_file)
+    (remote / "b.parquet").unlink()
+    (remote / "datapackage.json").unlink()
+    outcome = contextlib.nullcontext() if succeeds else pytest.raises(type(errors[0]))
+
+    with outcome:
+        _download(PudlDiffDataset(remote), tmp_path / "copy")
+
+    assert len(calls) == attempts
+
+
+@pytest.mark.parametrize(
+    ("root", "options", "expected"),
+    [
+        ("s3://bucket/f", {}, {"connect_timeout": 30, "read_timeout": 120}),
+        (
+            "s3://bucket/f",
+            {"config_kwargs": {"read_timeout": 5}},
+            {"connect_timeout": 30, "read_timeout": 5},
+        ),
+        ("gs://bucket/f", {}, None),
+    ],
+)
+def test_s3_is_given_longer_to_respond(root, options, expected):
+    """Only S3's timeouts are lengthened, and not ones that were asked for."""
+    patient = _patient(UPath(root, **options))
+
+    assert patient.storage_options.get("config_kwargs") == expected

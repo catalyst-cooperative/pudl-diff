@@ -10,6 +10,7 @@ import logging
 import os
 import shutil
 import tempfile
+import time
 import zipfile
 from collections.abc import Generator, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -28,6 +29,12 @@ _ARCHIVE_DESCRIPTOR_NAME = "datapackage.json"
 """What PUDL's Parquet archives call their datapackage descriptor."""
 _PARTIAL_SUFFIX = ".partial"
 """Ends the name of a file while it's being written."""
+_ATTEMPTS = 4
+"""How many times to try copying a file before giving up."""
+_RETRY_DELAY = 2.0
+"""Seconds to wait before the first retry, doubling before each one after it."""
+_S3_TIMEOUTS = {"connect_timeout": 30, "read_timeout": 120}
+"""s3fs's own are a few seconds, which large files on a busy connection exceed."""
 
 
 def is_archive(dataset: PudlDiffDataset) -> bool:
@@ -121,7 +128,35 @@ def _check_leftovers(
         )
 
 
+def _patient(source: UPath) -> UPath:
+    """`source`, allowing longer for S3 to respond, unless it says how long to."""
+    if source.protocol not in ("s3", "s3a"):
+        return source
+    given = source.storage_options.get("config_kwargs", {})
+    return UPath(source, config_kwargs=_S3_TIMEOUTS | given)
+
+
 def _copy_file(source: UPath, destination: Path) -> None:
+    """Copy one file, trying again if that fails for a reason that might pass."""
+    source = _patient(source)
+    for attempt in range(1, _ATTEMPTS):
+        try:
+            _copy_once(source, destination)
+        except FileNotFoundError, PermissionError:
+            raise
+        # Storage libraries raise many unrelated types of exception.
+        except Exception as e:  # noqa: BLE001
+            logger.warning(
+                f"Attempt {attempt} of {_ATTEMPTS} to copy {source} failed, retrying: "
+                f"{type(e).__name__}: {e}"
+            )
+            time.sleep(_RETRY_DELAY * 2 ** (attempt - 1))
+        else:
+            return
+    _copy_once(source, destination)
+
+
+def _copy_once(source: UPath, destination: Path) -> None:
     """Copy one file, which only gets its name once all of it has arrived."""
     partial = destination.with_name(destination.name + _PARTIAL_SUFFIX)
     try:
