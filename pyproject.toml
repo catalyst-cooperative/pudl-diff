@@ -242,7 +242,7 @@ exclude_lines = [
 # Check the tests too: they are typed like everything else, and the checker runs in the
 # full pixi environment, so it can resolve the test dependencies.
 project-includes = ["src", "tests", "scripts"]
-search-path = ["scripts"]
+search-path = [".", "scripts"]
 python-version = "3.14"
 python-platform = "linux"
 python-interpreter-path = ".pixi/envs/default/bin/python3"

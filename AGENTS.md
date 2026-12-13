@@ -110,6 +110,11 @@ explain *why* the codebase looks the way it does.
     comparisons of small tables from PUDL's public S3 bucket, which need network access
     but no credentials; never download whole archives such as `pudl_parquet.zip`). CI only runs those
     comparisons on Linux, so their file is left out of the coverage measurement.
+- `tests/unit/spec/` checks the spec in `docs/spec.md`, mostly with Hypothesis
+    property tests. Those tests only call `tests/unit/spec/helpers.py`'s `diff()`,
+    and only look at the report and the Parquet files of differing rows, never the
+    tool's internals. Spec items the tool doesn't meet yet are strict `xfail`s. Put
+    a test of an edge case of one module beside that module's other tests instead.
 - Tests that read PUDL's published data are marked `network`. They're slow, so the
     pre-commit hook runs `pixi run test-fast`, which leaves them out. CI and
     `pixi run test` run everything.
