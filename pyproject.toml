@@ -68,6 +68,7 @@ lint = [
 ]
 tests = [
   "coverage>=7.16", # Lets us track what code is being tested
+  "hypothesis>=6", # Generates the examples of the property-based spec tests
   "jsonschema>=4.26", # Validates reports against their JSON Schema
   "numpy>=2.5", # Used to check float comparisons against numpy's
   "pytest-console-scripts>=1.4.1", # Allow automatic testing of scripts
