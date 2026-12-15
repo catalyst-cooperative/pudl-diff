@@ -1,79 +1,67 @@
-"""Spec: report tables that appear or disappear."""
-
-from pathlib import Path
+"""Comparing two datasets, whose tables are those their datapackages list."""
 
 import polars as pl
 import pytest
 
-from tests.unit.spec.helpers import diff
+from tests.unit.spec.helpers import assert_complete_and_minimal, diff
+
+ADDED_TABLES_ARE_CHANGES = pytest.mark.xfail(
+    reason="Currently, tables on only one side don't count towards `is_identical`, "
+    "and if no tables are on both sides, that's an error."
+)
+DATAPACKAGE_LISTS_TABLES = pytest.mark.xfail(
+    reason="Currently, a dataset's tables are whatever Parquet files are around, "
+    "not those its datapackage lists."
+)
+TABLE = pl.DataFrame({"x": [1, 2]})
 
 
-def test_tables_that_appear_or_disappear_are_reported(tmp_path: Path):
-    """Tables in only one dataset are listed as removed or added, and not compared."""
-    table = pl.DataFrame({"x": [1, 2]})
+def test_tables_that_appear_or_disappear_are_reported():
+    """Test that the diff of the tables' names is complete and minimal."""
+    result = diff({"kept": TABLE, "removed": TABLE}, {"kept": TABLE, "added": TABLE})
 
-    result = diff(
-        tmp_path,
-        left={"kept": table, "removed": table},
-        right={"kept": table, "added": table},
+    assert_complete_and_minimal(
+        left=["kept", "removed"],
+        right=["kept", "added"],
+        left_only=result.report.tables_only_in_left,
+        right_only=result.report.tables_only_in_right,
     )
-
-    assert result.report.tables_only_in_left == ["removed"]
-    assert result.report.tables_only_in_right == ["added"]
     assert list(result.report.tables) == ["kept"]
 
 
-DATAPACKAGE_CENTRIC = pytest.mark.xfail(
-    reason="Not yet: tables are listed from Parquet files, and added or removed tables "
-    "don't count as changes. Planned for the datapackage-centric follow-up."
-)
-
-
-@DATAPACKAGE_CENTRIC
-def test_an_added_or_removed_table_is_a_change(tmp_path: Path):
-    """A dataset that only gained or lost a table isn't identical."""
-    table = pl.DataFrame({"x": [1, 2]})
-
-    result = diff(
-        tmp_path, left={"kept": table, "removed": table}, right={"kept": table}
-    )
+@ADDED_TABLES_ARE_CHANGES
+def test_an_added_or_removed_table_is_a_change():
+    """Test that gaining or losing a table makes the datasets differ."""
+    result = diff({"kept": TABLE, "removed": TABLE}, {"kept": TABLE})
 
     assert result.report.exit_code == 1
 
 
-@DATAPACKAGE_CENTRIC
-def test_datasets_with_no_tables_in_common_differ_by_every_table(tmp_path: Path):
-    """With no tables in common, every table was removed or added: not an error."""
-    table = pl.DataFrame({"x": [1, 2]})
-
-    result = diff(tmp_path, left={"old": table}, right={"new": table})
+@ADDED_TABLES_ARE_CHANGES
+def test_datasets_with_no_tables_in_common_differ_by_every_table():
+    """Test that this is a difference, not an error."""
+    result = diff({"removed": TABLE}, {"added": TABLE})
 
     report = result.report
-    assert (report.error, report.tables_only_in_left, report.tables_only_in_right) == (
-        None,
-        ["old"],
-        ["new"],
-    )
+    reported = {
+        "error": report.error,
+        "deleted": report.tables_only_in_left,
+        "created": report.tables_only_in_right,
+    }
+    assert reported == {"error": None, "deleted": ["removed"], "created": ["added"]}
 
 
-@DATAPACKAGE_CENTRIC
-def test_a_listed_table_without_a_parquet_file_fails(tmp_path: Path):
-    """The datapackage says which tables exist, so a missing file is an error."""
-    table = pl.DataFrame({"x": [1, 2]})
-
-    result = diff(tmp_path, left={"t": table}, right={"t": None})
+@DATAPACKAGE_LISTS_TABLES
+def test_a_listed_table_without_a_parquet_file_fails():
+    """Test that a listed table with no Parquet file fails to compare."""
+    result = diff({"t": TABLE}, {"t": None})
 
     assert result.report.summary.failed_tables == ["t"]
 
 
-@DATAPACKAGE_CENTRIC
-def test_a_parquet_file_the_datapackage_does_not_list_is_ignored(tmp_path: Path):
-    """A Parquet file that isn't in the datapackage isn't part of the dataset."""
-    table = pl.DataFrame({"x": [1, 2]})
-    for side in ("left", "right"):
-        (tmp_path / side).mkdir()
-        table.write_parquet(tmp_path / side / "unlisted.parquet")
-
-    result = diff(tmp_path, left={"t": table}, right={"t": table})
+@DATAPACKAGE_LISTS_TABLES
+def test_a_parquet_file_the_datapackage_does_not_list_is_ignored():
+    """Test that an unlisted Parquet file is ignored."""
+    result = diff({"t": TABLE}, {"t": TABLE}, unlisted={"unlisted": TABLE})
 
     assert list(result.report.tables) == ["t"]
