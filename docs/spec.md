@@ -1,63 +1,95 @@
 # Specification
 
-What `pudl_diff` promises about the diffs it produces.
-Each item is checked by the tests in `tests/unit/spec/`,
-which only look at what a user of the tool sees: the JSON report and the Parquet files of differing rows.
-Items the tool doesn't meet yet are tested anyway, and marked as expected failures, which name the change that will fix them.
+We want to diff:
 
-## Complete and minimal
+- which tables are in a dataset
+- which columns are in each table
+- what the primary keys are
+- the actual data within each table
 
-The same idea applies at every level: to the tables of a dataset, and to the columns and rows of a table.
-Each level has an *identity*, which says when two things are the same one, and may have a *value*, which can change.
+All the diffs need to be clean for two datasets to be marked identical.
 
-- A thing whose identity is only on the right was **created**, and one only on the left was **deleted**.
-- A thing whose identity is on both sides, with a different value, was **updated**.
+This interface is tested in `tests/unit/spec`.
 
-A diff is **complete** if every create, delete and update is in it,
-and **minimal** if nothing else is: everything in it is a real change.
+NOTE 2026-12-14: Because we're writing this spec post-hoc, the current code differs from the spec - these are marked as `xfail` tests.
 
-## Comparing two datasets
+## Properties of the diffs
+
+Every element at each level has an *identity* and sometimes a *value*.
+If we list out the identity/value pairs that are left-only and right-only, we get creates, updates, and deletes:
+
+- **create**: identity is only on the right.
+- **delete**: identity is only on the left.
+- **update**: identity is on both sides, and its value differs.
+
+Every level of diff needs to be **complete** and **minimal**:
+
+**Complete** means that we don't miss any changes - we can use the diff to get from the left side to the right side.
+
+**Minimal** means that we don't have any *extra* changes - there's nothing we can take away from either side while still maintaining completeness.
+
+If we have the full artifacts for left and right, plus the left-only & right-only listings, we can test these properties as:
+
+Complete: `left - left_only + right_only == right`
+Minimal: `intersection(left_only, right_only) == {}`
+
+## Datasets
+
+We diff the table listings of two separate datasets.
+NOTE 2026-12-14: currently, a diff here doesn't count for "is_identical".
+
+We use each dataset's `datapackage.json` as the source for the table listings to compare.
+NOTE 2026-12-14: currently, we just look at whatever Parquet files are around.
 
 - A table's identity is its name.
-    Tables have no value at this level, since they are compared by their columns and rows, below.
-- The diff of the tables' names is complete and minimal.
-- A table that was created or deleted makes the datasets differ.
-- A dataset's tables are those its `datapackage.json` lists.
-    A listed table without a Parquet file fails to compare,
-    and a Parquet file it doesn't list isn't part of the dataset.
-    *(Not yet: tables are currently found from the Parquet files.)*
+- A table has no value.
 
-## Comparing two tables with the same name
+## Tables with the same name
+
+We can only diff tables with the same name.
+We diff the column definitions, the primary key definition, and the rows themselves.
+Each diff is complete and minimal.
 
 ### Columns
 
-- A column's identity is its name, and its value is its dtype, including the values of an enum.
-- The diff of the columns is complete and minimal.
+- A column's identity is its name.
+- A column's value is its dtype, including any enum values stored in Parquet.
+
+NOTE 2026-12-14: currently, the report only has the names of created and deleted columns, not their dtypes, so you can't rebuild the right side's columns from the diff.
 
 ### Primary key
 
-- A table's primary key is a list of column names, from its `datapackage.json`.
-- A change to it is reported, like a change to the columns.
-    *(Not yet: only the left dataset's primary key is read.)*
+NOTE 2026-12-14: we hand-wave this right now, only reading the left dataset's primary key definition, so we don't do any diffing here.
+
+The primary key is just a subset of the columns:
+
+- A primary key column's identity is its name.
+- A primary key column has no value, since we don't need to double-check the dtype.
 
 ### Rows
 
-- Rows are compared over the *comparable* columns: those with the same name and the same dtype on both sides.
-    A column that was created, deleted or changed its dtype is left out of the row diff, but is still in the column diff.
-    *(Not yet: a table without a primary key whose columns changed, or one with a dtype change, isn't compared row by row.)*
-- A row's identity is its primary key, if the table has the same primary key on both sides, made of comparable columns.
-    Its value is the rest of the row.
-- Otherwise, the table is compared as one without a primary key,
-    whose rows' identity is the whole row, and which have no value.
-    Such a table has no updates: a changed row is a delete and a create.
-    Its rows are a *multiset*: the number of copies of a row counts, and their order doesn't.
-    *(Not yet, for a table whose primary key changed.)*
-- Floating point values within the tolerance (`rtol` and `atol`) are equal.
-- The diff of the rows is complete and minimal.
-- The order of the rows and the columns doesn't matter.
+If both sides have the same primary key:
 
-### Tables too large to compare by row
+- a row's identity is its key
+- its value is the rest of the row
 
-- If either side of a table has more rows than `max_compare_rows`, the row diff isn't made.
-    The report says so, and why, and the table isn't reported as identical, since its rows weren't checked.
-    The command line's default is 100 million rows, so that a default comparison is quick; the Python API's is no limit.
+Otherwise, a row's identity is the whole row and it has no value,
+i.e., we can have creates & deletes but never updates.
+
+NOTE 2026-12-14: in the event that the PK changed, we currently just use the left PK; instead, we should be treating it as a non-PK table
+
+- Rows are compared over the *comparable* columns: those with the same name and dtype on both sides.
+    The others are only in the column diff.
+    - NOTE 2026-12-14: currently, we only do this for PK tables where columns were created or deleted.
+        In non-PK tables, any created or deleted column means we skip the row diff entirely.
+        Columns whose dtype changed don't get left out:
+        - if Polars can compare the two dtypes (e.g. int to float), we compare
+        - if not (e.g. string to int) we skip the row diff entirely
+- Floats within the tolerance (`rtol` and `atol`) are equal.
+- The order of the rows and columns doesn't matter.
+
+### Too many rows
+
+We have a `max_compare_rows` flag to skip large tables when we are in a hurry.
+
+If either side has more rows than `max_compare_rows`, then we don't run the row diff, but the report notes that and the tables aren't marked identical.
